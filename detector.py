@@ -133,9 +133,18 @@ class HazardDetector:
 
         self.model.eval()
 
-        # Report model footprint once at load time (useful for the written report)
         self.model_size_mb = get_model_size_mb(self.model)
+        W = 60
         print(f"[Detector] Ready. Model size: {self.model_size_mb:.1f} MB")
+        print(f"  {'─'*56}")
+        print(f"  Hyperparameters:")
+        print(f"    TEXT_THRESHOLD      : {TEXT_THRESHOLD}")
+        print(f"    CONFIDENCE_THRESHOLD: {CONFIDENCE_THRESHOLD}")
+        print(f"    NMS_IOU_THRESHOLD   : {NMS_IOU_THRESHOLD}")
+        print(f"  Text Prompts:")
+        for term in TEXT_PROMPTS.split(" . "):
+            print(f"    · {term.strip()}")
+        print(f"  {'─'*56}")
 
     def detect(self, image_path: str) -> tuple[list[dict], float]:
         """

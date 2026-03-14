@@ -87,7 +87,10 @@ def visualize_result(result: dict, image_path: str, output_dir: str = "outputs",
         Path to the saved visualisation PNG.
     """
     image = Image.open(image_path).convert("RGB")
-    detections = result.get("objects_detected", [])
+    # detections_full contains bounding boxes for drawing; objects_detected is labels-only
+    detections = result.get("detections_full") or result.get("objects_detected", [])
+    # If loaded from saved JSON, objects_detected is a list of strings — no boxes to draw
+    detections = [d for d in detections if isinstance(d, dict)]
     label_colours = _assign_colours(detections)
 
     # ------------------------------------------------------------------
@@ -135,11 +138,12 @@ def visualize_result(result: dict, image_path: str, output_dir: str = "outputs",
     ax_text.set_facecolor("#2A2A3E")
     ax_text.axis("off")
 
-    confidence   = result.get("confidence_score", 0.0)
-    hazard       = result.get("possible_hazard",  "N/A")
-    summary      = result.get("scene_summary",    "")
-    explanation  = result.get("explanation",      "")
-    clarifying_q = result.get("clarifying_question", None)
+    confidence            = result.get("confidence") or result.get("confidence_score", 0.0)
+    detection_confidence  = result.get("detection_confidence")
+    reasoning_confidence  = result.get("reasoning_confidence")
+    hazard                = result.get("possible_hazard", "N/A")
+    explanation           = result.get("explanation", "")
+    clarifying_q          = result.get("clarifying_question", None)
 
     # Confidence bar colour: green if high, red if low
     conf_colour = "#4CFF4C" if confidence >= LOW_CONFIDENCE_THRESHOLD else "#FF4C4C"
@@ -196,33 +200,38 @@ def visualize_result(result: dict, image_path: str, output_dir: str = "outputs",
                            label_colour="#FF8080", body_colour="#FFCCCC",
                            body_size=9.5, pad_below=0.01)
 
-    # Confidence score + bar
-    ax_text.text(0.04, y_cursor, "CONFIDENCE SCORE",
+    # Confidence scores
+    ax_text.text(0.04, y_cursor, "CONFIDENCE",
                  transform=ax_text.transAxes, color="#AAAAAA",
                  fontsize=8, fontweight="bold", verticalalignment="top")
     y_cursor -= 0.032
 
-    # Background bar
-    bar_bg = FancyBboxPatch((0.04, y_cursor - 0.018), 0.92, 0.022,
-                             boxstyle="round,pad=0.002",
-                             facecolor="#444455", edgecolor="none",
-                             transform=ax_text.transAxes)
-    ax_text.add_patch(bar_bg)
-    # Filled portion
-    bar_fill = FancyBboxPatch((0.04, y_cursor - 0.018), 0.92 * confidence, 0.022,
-                               boxstyle="round,pad=0.002",
-                               facecolor=conf_colour, edgecolor="none", alpha=0.85,
-                               transform=ax_text.transAxes)
-    ax_text.add_patch(bar_fill)
-    # Score label
-    ax_text.text(0.50, y_cursor - 0.007, f"{confidence:.2f}",
-                 transform=ax_text.transAxes, color="white",
-                 fontsize=8, fontweight="bold",
-                 ha="center", verticalalignment="center")
-    y_cursor -= 0.045
+    def draw_bar(label, value, y, colour):
+        ax_text.text(0.04, y, label, transform=ax_text.transAxes,
+                     color="#888888", fontsize=7, verticalalignment="top")
+        y -= 0.025
+        bar_bg = FancyBboxPatch((0.04, y - 0.016), 0.92, 0.020,
+                                 boxstyle="round,pad=0.002",
+                                 facecolor="#444455", edgecolor="none",
+                                 transform=ax_text.transAxes)
+        ax_text.add_patch(bar_bg)
+        bar_fill = FancyBboxPatch((0.04, y - 0.016), 0.92 * value, 0.020,
+                                   boxstyle="round,pad=0.002",
+                                   facecolor=colour, edgecolor="none", alpha=0.85,
+                                   transform=ax_text.transAxes)
+        ax_text.add_patch(bar_fill)
+        ax_text.text(0.50, y - 0.006, f"{value:.2f}",
+                     transform=ax_text.transAxes, color="white",
+                     fontsize=7.5, fontweight="bold",
+                     ha="center", verticalalignment="center")
+        return y - 0.030
 
-    # Scene summary
-    y_cursor = write_block("SCENE SUMMARY", summary, y_cursor, pad_below=0.01)
+    if detection_confidence is not None:
+        y_cursor = draw_bar("Detection", detection_confidence, y_cursor, "#4C9FFF")
+    if reasoning_confidence is not None:
+        y_cursor = draw_bar("Reasoning", reasoning_confidence, y_cursor, "#BF7FFF")
+    y_cursor = draw_bar("Combined  ", confidence, y_cursor, conf_colour)
+    y_cursor -= 0.008
 
     # Explanation
     y_cursor = write_block("EXPLANATION", explanation, y_cursor, pad_below=0.01)

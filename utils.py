@@ -40,24 +40,137 @@ def get_model_size_mb(model):
     return (param_size + buffer_size) / (1024 ** 2)
 
 
-def format_detections_for_prompt(detections):
-    """
-    Convert the list of detection dicts from Stage 1 into a structured
-    plain-text block that can be embedded in the Stage 2 LLM user prompt.
+# Labels considered direct hazards — these are always listed individually.
+# Everything else is a context object and will be deduplicated with a count.
+DIRECT_HAZARD_LABELS = {
+    "chemical spill", "liquid spill", "puddle", "smear", "leak",
+    "fire", "smoke", "grey smoke", "white smoke", "gas cloud",
+    "explosion", "fog", "haze", "chemical stain", "chemical residue",
+    "chemical fog", "oil pool", "pour",
+}
 
-    Example output line:
-      - chemical drum (confidence: 0.82, bounding_box: [x1=120, y1=45, x2=310, y2=290])
+
+def _count_label(label: str) -> bool:
+    """Return True if this label is a context object (should be counted, not repeated)."""
+    label_lower = label.lower()
+    return not any(h in label_lower for h in DIRECT_HAZARD_LABELS)
+
+
+def _box_center(box: list) -> tuple:
+    """Return the (cx, cy) centre of a [x1, y1, x2, y2] box."""
+    return ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+
+
+def _box_area(box: list) -> float:
+    return max(0, box[2] - box[0]) * max(0, box[3] - box[1])
+
+
+def _iou(a: list, b: list) -> float:
+    """Intersection-over-Union of two boxes."""
+    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+    union = _box_area(a) + _box_area(b) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def _spatial_relation(a: list, b: list, img_w: int = 1000, img_h: int = 1000) -> str | None:
+    """
+    Return a short spatial description of how box a relates to box b,
+    or None if they are too far apart to be meaningfully related.
+
+    Proximity threshold: centres within 30% of the image diagonal.
+    """
+    import math
+    cx_a, cy_a = _box_center(a)
+    cx_b, cy_b = _box_center(b)
+    dist = math.hypot(cx_a - cx_b, cy_a - cy_b)
+    diagonal = math.hypot(img_w, img_h)
+
+    iou = _iou(a, b)
+    if iou > 0.3:
+        return "overlapping with"
+    if dist / diagonal > 0.30:
+        return None   # too far apart to be spatially related
+
+    # Relative position
+    dy = cy_b - cy_a
+    dx = cx_b - cx_a
+    if abs(dy) > abs(dx):
+        direction = "below" if dy > 0 else "above"
+    else:
+        direction = "to the right of" if dx > 0 else "to the left of"
+
+    return f"near ({direction})"
+
+
+def format_detections_for_prompt(detections: list[dict],
+                                  img_w: int = 1000, img_h: int = 1000) -> str:
+    """
+    Convert Stage 1 detections into a concise, spatially-aware text block for
+    the Stage 2 LLM prompt.
+
+    - Direct hazards (spill, fire, smoke …) are listed individually.
+    - Context objects (barrel, pipe …) are deduplicated with a count.
+    - Spatial relationships between hazards and nearby context objects are
+      appended so the LLM understands scene layout, e.g.:
+        "chemical spill is near (below) barrel"
+
+    Args:
+        detections: List of detection dicts with label, bounding_box, confidence.
+        img_w, img_h: Image dimensions used to normalise proximity distances.
     """
     if not detections:
-        return "No objects detected with sufficient confidence."
+        return "No hazardous objects detected."
+
+    hazard_dets = []
+    context_dets = []
+
+    for d in detections:
+        label_lower = d["label"].lower().strip()
+        if any(h in label_lower for h in DIRECT_HAZARD_LABELS):
+            hazard_dets.append(d)
+        else:
+            context_dets.append(d)
 
     lines = []
-    for d in detections:
-        x1, y1, x2, y2 = d["bounding_box"]
-        lines.append(
-            f"- {d['label']} (confidence: {d['confidence']:.2f}, "
-            f"bounding_box: [x1={x1:.0f}, y1={y1:.0f}, x2={x2:.0f}, y2={y2:.0f}])"
-        )
+
+    # --- Hazards ---
+    if hazard_dets:
+        lines.append("HAZARDS DETECTED:")
+        for d in hazard_dets:
+            lines.append(f"- {d['label']} (confidence: {d['confidence']:.2f})")
+    else:
+        lines.append("HAZARDS DETECTED: none")
+
+    # --- Context objects (deduplicated) ---
+    context_grouped: dict[str, list[dict]] = {}
+    for d in context_dets:
+        context_grouped.setdefault(d["label"], []).append(d)
+
+    if context_grouped:
+        lines.append("\nOBJECTS PRESENT (context only — not hazards by themselves):")
+        for label, dets in context_grouped.items():
+            count    = len(dets)
+            max_conf = max(d["confidence"] for d in dets)
+            qty      = f"x{count}" if count > 1 else "x1"
+            lines.append(f"- {label} {qty} (highest confidence: {max_conf:.2f})")
+
+    # --- Spatial relationships between hazards and context objects ---
+    relations = []
+    for h in hazard_dets:
+        h_box = h["bounding_box"]
+        for c_label, c_dets in context_grouped.items():
+            # Use the highest-confidence context detection for proximity check
+            best_c = max(c_dets, key=lambda d: d["confidence"])
+            rel = _spatial_relation(h_box, best_c["bounding_box"], img_w, img_h)
+            if rel:
+                relations.append(f"- {h['label']} is {rel} {c_label}")
+
+    if relations:
+        lines.append("\nSPATIAL RELATIONSHIPS:")
+        lines.extend(relations)
+
     return "\n".join(lines)
 
 

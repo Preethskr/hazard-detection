@@ -87,42 +87,98 @@ def process_image(image_path: str, detector, reasoner: SceneReasoner) -> dict:
     Returns:
         A dict merging detection results, LLM assessment, and timing/size metadata.
     """
-    print(f"\n{'='*60}")
-    print(f"Processing: {image_path}")
-    print(f"{'='*60}")
+    W = 60
+    print(f"\n{'─'*W}")
+    print(f"  Image : {os.path.basename(image_path)}")
+    print(f"{'─'*W}")
 
     # ------------------------------------------------------------------
     # Stage 1: Object Detection
     # ------------------------------------------------------------------
-    print("[Stage 1] Running object detection...")
+    print("  [Stage 1] Detecting objects ...")
     detections, stage1_latency = detector.detect(image_path)
-    print(f"[Stage 1] Found {len(detections)} object(s) in {stage1_latency:.2f}s")
+    print(f"  [Stage 1] {len(detections)} detection(s) in {stage1_latency:.2f}s")
     for d in detections:
-        print(f"          {d['label']:20s}  conf={d['confidence']:.2f}  box={d['bounding_box']}")
+        print(f"            · {d['label']:<22} conf={d['confidence']:.2f}")
+
+    # ------------------------------------------------------------------
+    # Structure detections: split hazards vs context, deduplicate context
+    # This same split is used for (a) the LLM prompt and (b) the JSON output.
+    # ------------------------------------------------------------------
+    from utils import DIRECT_HAZARD_LABELS, _spatial_relation
+    from PIL import Image as _Image
+    _img = _Image.open(image_path)
+    img_w, img_h = _img.size
+
+    hazard_dets  = []
+    context_map  = {}   # label → list of dets
+    for d in detections:
+        if any(h in d["label"].lower() for h in DIRECT_HAZARD_LABELS):
+            hazard_dets.append(d)
+        else:
+            context_map.setdefault(d["label"], []).append(d)
+
+    # Deduplicated label-only lists for the saved JSON
+    hazards_out = list(dict.fromkeys(d["label"] for d in hazard_dets))
+    context_out = list(context_map.keys())
+
+    # Spatial relationships
+    relations_out = []
+    for h in hazard_dets:
+        for c_label, c_dets in context_map.items():
+            best_c = max(c_dets, key=lambda d: d["confidence"])
+            rel = _spatial_relation(h["bounding_box"], best_c["bounding_box"], img_w, img_h)
+            if rel:
+                relations_out.append(f"{h['label']} is {rel} {c_label}")
+
+    # Detection confidence: max score among direct hazard detections only
+    detection_confidence = round(max((d["confidence"] for d in hazard_dets), default=0.0), 3)
 
     # ------------------------------------------------------------------
     # Stage 2: LLM Reasoning
     # ------------------------------------------------------------------
-    print("[Stage 2] Running LLM reasoning...")
-    llm_result, stage2_latency = reasoner.reason(detections)
-    print(f"[Stage 2] Done in {stage2_latency:.2f}s")
-    print(f"          Hazard: {llm_result.get('possible_hazard', 'N/A')}")
-    print(f"          Confidence: {llm_result.get('confidence_score', 'N/A')}")
+    print("  [Stage 2] Running LLM reasoning ...")
+    llm_result, stage2_latency = reasoner.reason(detections, img_w=img_w, img_h=img_h)
+    reasoning_confidence = round(float(llm_result.get("confidence_score", 0.0)), 3)
+
+    # Combined confidence: equal-weighted average of both signals.
+    # Neither alone is sufficient — detector can miss hazards (false negatives)
+    # and LLM can be overconfident without strong detection support.
+    combined_confidence = round((detection_confidence + reasoning_confidence) / 2, 3)
+
+    print(f"  [Stage 2] Done in {stage2_latency:.2f}s")
+    print(f"            · Hazard              : {llm_result.get('possible_hazard', 'N/A')}")
+    print(f"            · Detection confidence: {detection_confidence:.2f}")
+    print(f"            · Reasoning confidence: {reasoning_confidence:.2f}")
+    print(f"            · Combined confidence : {combined_confidence:.2f}")
 
     # ------------------------------------------------------------------
     # Assemble final output dict
+    # detections_full retains raw bboxes for visualisation only (not saved).
+    # The saved JSON is clean and operator-readable.
     # ------------------------------------------------------------------
     output = {
-        "image": os.path.basename(image_path),
-        "objects_detected": detections,
-        **llm_result,   # inlines possible_hazard, scene_summary, explanation,
-                        # confidence_score, and (optionally) clarifying_question
-        # Timing and size metadata (useful for the report)
-        "stage1_latency_s": round(stage1_latency, 3),
-        "stage2_latency_s": round(stage2_latency, 3),
-        "detector_size_mb": round(detector.model_size_mb, 1),
-        "reasoner_size_mb": round(reasoner.model_size_mb, 1),
+        "image":                  os.path.basename(image_path),
+        "detections_full":        detections,           # visualisation only, not saved
+        # Structured detection output — no bbox coordinates, no duplicates
+        "hazards_detected":       hazards_out,
+        "objects_present":        context_out,
+        "spatial_relationships":  relations_out,
+        # LLM assessment
+        "possible_hazard":        llm_result.get("possible_hazard", "unknown"),
+        "explanation":            llm_result.get("explanation", ""),
+        # Confidence breakdown
+        "detection_confidence":   detection_confidence,
+        "reasoning_confidence":   reasoning_confidence,
+        "confidence":             combined_confidence,
+        # Internal metadata for summary table — excluded from saved JSON
+        "_stage1_latency_s":      round(stage1_latency, 3),
+        "_stage2_latency_s":      round(stage2_latency, 3),
+        "_detector_size_mb":      round(detector.model_size_mb, 1),
+        "_reasoner_size_mb":      round(reasoner.model_size_mb, 1),
     }
+    if "clarifying_question" in llm_result:
+        output["clarifying_question"] = llm_result["clarifying_question"]
 
     return output
 
@@ -130,14 +186,18 @@ def process_image(image_path: str, detector, reasoner: SceneReasoner) -> dict:
 def save_result(result: dict, output_dir: str) -> str:
     """
     Save a single result dict as a JSON file in output_dir.
+    Bounding box data (detections_full) is excluded from the saved file.
     Filename mirrors the input image name (e.g. '1.png' → '1.json').
     Returns the path of the saved file.
     """
     os.makedirs(output_dir, exist_ok=True)
     stem = Path(result["image"]).stem
     out_path = os.path.join(output_dir, f"{stem}.json")
+    # Exclude internal visualisation data from the saved output
+    save_data = {k: v for k, v in result.items()
+                 if k != "detections_full" and not k.startswith("_")}
     with open(out_path, "w") as f:
-        json.dump(result, f, indent=2)
+        json.dump(save_data, f, indent=2)
     return out_path
 
 
@@ -166,27 +226,13 @@ def main():
     )
     parser.add_argument(
         "--detector", type=str, default="gdino",
-        choices=["gdino", "owlv2", "florence", "kosmos2", "qwenvl", "phi35", "llava"],
+        choices=["gdino", "owlv2"],
         help=(
-            "'gdino'    = Grounding DINO Base   (~341 MB,  prompt-based)  |  "
-            "'owlv2'    = OWLv2                 (~340 MB,  prompt-based)  |  "
-            "'florence' = Florence-2            (~232 MB,  task-token)    |  "
-            "'kosmos2'  = Kosmos-2              (~1.6 GB,  generative)    |  "
-            "'qwenvl'   = Qwen2.5-VL-3B         (~3.6 GB,  VLM)          |  "
-            "'phi35'    = Phi-3.5-Vision        (~4.2 GB,  VLM)          |  "
-            "'llava'    = LLaVA-1.5-7B          (~7 GB,    VLM)"
+            "'gdino' = Grounding DINO Base (default, prompt-based)  |  "
+            "'owlv2' = OWLv2 Base (prompt-based)"
         )
     )
-    parser.add_argument(
-        "--pipeline", type=str, default=None,
-        choices=["phi35", "llava"],
-        help=(
-            "Run a single VLM as the full pipeline, replacing both Stage 1 and Stage 2. "
-            "'phi35' = Phi-3.5-Vision (~4.2 GB fp16) | "
-            "'llava'  = LLaVA-1.5-7B (~7 GB fp16). "
-            "When set, --detector is ignored."
-        )
-    )
+
     parser.add_argument(
         "--output_dir", type=str, default="outputs",
         help="Directory where JSON results are saved (default: outputs/)."
@@ -204,40 +250,27 @@ def main():
     # ------------------------------------------------------------------
     # Load models once — reused across all images in batch mode
     # ------------------------------------------------------------------
-    print("\n--- Loading models ---")
+    W = 60
+    print("\n" + "=" * W)
+    print("  HAZARDOUS SCENE ANALYSIS PIPELINE")
+    print("=" * W)
 
-    # Single-model VLM pipeline (Phi-3.5 or LLaVA replacing both stages)
-    if args.pipeline:
-        from pipeline_vlm import VLMPipeline
-        vlm_pipeline = VLMPipeline(args.pipeline)
-        detector = None
-        reasoner = None
+    DETECTOR_NAMES = {"gdino": "Grounding DINO Base", "owlv2": "OWLv2 Base"}
+    print(f"  Mode      : 2-stage pipeline")
+    print(f"  Detector  : {DETECTOR_NAMES.get(args.detector, args.detector)}")
+    print(f"  Reasoner  : Qwen2.5-1.5B-Instruct")
+    print("-" * W)
+
+    if args.detector == "owlv2":
+        from detector_owlv2 import OWLv2Detector
+        detector = OWLv2Detector()
     else:
-        vlm_pipeline = None
-        if args.detector == "owlv2":
-            from detector_owlv2 import OWLv2Detector
-            detector = OWLv2Detector()
-        elif args.detector == "florence":
-            from detector_florence import FlorenceDetector
-            detector = FlorenceDetector()
-        elif args.detector == "kosmos2":
-            from detector_kosmos import Kosmos2Detector
-            detector = Kosmos2Detector()
-        elif args.detector == "qwenvl":
-            from detector_vl import VLMDetector
-            detector = VLMDetector()
-        elif args.detector == "phi35":
-            from detector_phi import PhiDetector
-            detector = PhiDetector()
-        elif args.detector == "llava":
-            from detector_llava import LLaVADetector
-            detector = LLaVADetector()
-        else:
-            from detector import HazardDetector
-            detector = HazardDetector()
-        reasoner = SceneReasoner()
+        from detector import HazardDetector
+        detector = HazardDetector()
+    reasoner = SceneReasoner()
 
-    print("--- Models loaded ---\n")
+    print(f"\n  Models loaded successfully.")
+    print("=" * W + "\n")
 
     # ------------------------------------------------------------------
     # Collect images to process
@@ -246,7 +279,7 @@ def main():
         image_paths = [args.image]
     else:
         image_paths = collect_images(args.dataset)
-        print(f"Found {len(image_paths)} image(s) in '{args.dataset}'")
+        print(f"  Found {len(image_paths)} image(s) in '{args.dataset}'\n")
 
     if not image_paths:
         print("No images found. Exiting.")
@@ -257,63 +290,51 @@ def main():
     # ------------------------------------------------------------------
     all_results = []
     for img_path in image_paths:
-        if vlm_pipeline:
-            # Single-model mode: one forward pass covers detection + reasoning
-            print(f"\n{'='*60}")
-            print(f"Processing: {img_path}")
-            print(f"{'='*60}")
-            result = vlm_pipeline.run(img_path)
-        else:
-            result = process_image(img_path, detector, reasoner)
+        result = process_image(img_path, detector, reasoner)
 
         saved_path = save_result(result, args.output_dir)
-        print(f"[Saved] {saved_path}")
+        print(f"  [Saved] {saved_path}")
 
         # Optional: render annotated image + reasoning panel
+        # Pass detections_full so visualise_result has bounding boxes to draw
         if args.visualize:
             visualize_result(
                 result, img_path,
                 output_dir=args.output_dir,
                 show=not args.no_show
             )
+        result.pop("detections_full", None)  # drop after visualisation is done
 
         all_results.append(result)
 
     # ------------------------------------------------------------------
     # Print a summary table across all images
     # ------------------------------------------------------------------
-    print(f"\n{'='*60}")
-    print(f"SUMMARY — {len(all_results)} image(s) processed")
-    print(f"{'='*60}")
+    W = 60
+    print(f"\n{'='*W}")
+    print(f"  SUMMARY — {len(all_results)} image(s) processed")
+    print(f"{'='*W}")
 
-    if vlm_pipeline:
-        # Single-model pipeline summary
-        print(f"{'Image':<15} {'Hazard':<25} {'Conf':>5}  {'Total(s)':>8}")
-        print(f"{'-'*60}")
-        for r in all_results:
-            print(
-                f"{r['image']:<15} "
-                f"{str(r.get('possible_hazard','?')):<25} "
-                f"{r.get('confidence_score', 0):>5.2f}  "
-                f"{r.get('pipeline_latency_s', 0):>8.2f}"
-            )
-        print(f"\nModel size : {all_results[0]['model_size_mb']:.1f} MB")
-    else:
-        # 2-stage pipeline summary
-        print(f"{'Image':<15} {'Hazard':<25} {'Conf':>5}  {'S1(s)':>6}  {'S2(s)':>6}")
-        print(f"{'-'*60}")
-        for r in all_results:
-            print(
-                f"{r['image']:<15} "
-                f"{str(r.get('possible_hazard','?')):<25} "
-                f"{r.get('confidence_score', 0):>5.2f}  "
-                f"{r['stage1_latency_s']:>6.2f}  "
-                f"{r['stage2_latency_s']:>6.2f}"
-            )
-        print(f"\nDetector size : {all_results[0]['detector_size_mb']:.1f} MB")
-        print(f"Reasoner size : {all_results[0]['reasoner_size_mb']:.1f} MB")
+    print(f"  {'Image':<18} {'Hazard':<22} {'Conf':>5}  {'S1(s)':>6}  {'S2(s)':>6}")
+    print(f"  {'-'*56}")
+    for r in all_results:
+        print(
+            f"  {r['image']:<18} "
+            f"{str(r.get('possible_hazard','?')):<22} "
+            f"{r.get('confidence', 0):>5.2f}  "
+            f"{r.get('_stage1_latency_s', 0):>6.2f}  "
+            f"{r.get('_stage2_latency_s', 0):>6.2f}"
+        )
+    avg_s1 = sum(r.get('_stage1_latency_s', 0) for r in all_results) / len(all_results)
+    avg_s2 = sum(r.get('_stage2_latency_s', 0) for r in all_results) / len(all_results)
+    print(f"\n  Avg Stage 1   : {avg_s1:.2f}s / image")
+    print(f"  Avg Stage 2   : {avg_s2:.2f}s / image")
+    print(f"  Avg total     : {avg_s1 + avg_s2:.2f}s / image")
+    print(f"  Detector size : {all_results[0].get('_detector_size_mb', '?')} MB")
+    print(f"  Reasoner size : {all_results[0].get('_reasoner_size_mb', '?')} MB")
 
-    print(f"\nAll JSON results saved to: {args.output_dir}/")
+    print(f"\n  Results saved to : {args.output_dir}/")
+    print("=" * W + "\n")
 
 
 if __name__ == "__main__":

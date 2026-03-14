@@ -68,6 +68,13 @@ class OWLv2Detector:
         self.model.eval()
         self.model_size_mb = get_model_size_mb(self.model)
         print(f"[OWLv2] Ready. Model size: {self.model_size_mb:.1f} MB")
+        print(f"  {'─'*56}")
+        print(f"  Hyperparameters:")
+        print(f"    CONFIDENCE_THRESHOLD: {CONFIDENCE_THRESHOLD}")
+        print(f"  Text Queries:")
+        for q in TEXT_QUERIES:
+            print(f"    · {q}")
+        print(f"  {'─'*56}")
 
     def detect(self, image_path: str) -> tuple[list[dict], float]:
         """

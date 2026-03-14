@@ -50,40 +50,70 @@ MAX_NEW_TOKENS = 256
 SYSTEM_PROMPT = """You are a safety intelligence assistant supporting a remote \
 human operator controlling a robot in a hazardous industrial environment.
 
-Your job is to analyze detected objects in the scene and help \
-the operator make fast, accurate decisions.
+Your job is to analyze detected objects and identify the ACTUAL HAZARD — \
+not just list what is present.
+
+Object classification rules:
+- DIRECT HAZARDS (always dangerous): chemical spill, liquid spill, puddle, smear, \
+leak, fire, smoke, gas cloud, explosion, fog, haze, chemical stain
+- CONTEXT OBJECTS (only dangerous if damaged or near a spill): barrel, drum, pipe, \
+tank, container, worker
+- A barrel or pipe alone is NOT a hazard. It becomes a hazard indicator only \
+if it is described as damaged, leaking, or located near a spill.
 
 Always:
-- Be concise and precise
+- Identify the actual hazard condition, not the container or equipment
+- If only context objects are detected with no direct hazard, report low confidence \
+and ask a clarifying question
 - Flag life-threatening hazards first
-- Express uncertainty clearly
-- Suggest what the operator should look for if unsure
+- Be concise and precise
 
 Never:
+- Report a barrel or pipe as the hazard unless it is leaking or damaged
 - Hallucinate objects not detected
 - Express false confidence
 - Use casual language
 
 Return your response strictly as JSON with these fields:
-- possible_hazard
-- scene_summary
-- explanation
+- possible_hazard  (concise label, e.g. "chemical spill")
+- explanation      (one or two sentences: describe the scene and explain why it is hazardous)
 - confidence_score (float between 0 and 1)
-- clarifying_question (only if confidence_score is below """ + str(CONFIDENCE_THRESHOLD) + ")"
+- clarifying_question (only if confidence_score is below """ + str(CONFIDENCE_THRESHOLD) + """
+
+Examples:
+
+Input: chemical spill (conf 0.85), chemical drum (conf 0.76), liquid spill (conf 0.80)
+Output:
+{
+  "possible_hazard": "chemical spill",
+  "explanation": "A liquid spill is visible near a chemical drum with no containment barrier. The proximity suggests an active or recent leak.",
+  "confidence_score": 0.82
+}
+
+Input: smoke (conf 0.78), fire (conf 0.65), barrel (conf 0.70)
+Output:
+{
+  "possible_hazard": "fire with smoke",
+  "explanation": "Fire and smoke are detected near a barrel, indicating a potential combustion hazard that could escalate rapidly.",
+  "confidence_score": 0.75
+}
+
+Input: barrel (conf 0.80), pipe (conf 0.72)
+Output:
+{
+  "possible_hazard": "unknown",
+  "explanation": "Only storage equipment is detected with no visible spill, fire, or smoke. Cannot confirm an active hazard from detections alone.",
+  "confidence_score": 0.30,
+  "clarifying_question": "Is the barrel damaged or showing signs of leaking?"
+}"""
 
 USER_PROMPT_TEMPLATE = """Detected objects in the scene:
 {detected_objects_list}
 
-Based on these detections, generate a scene summary, \
-identify possible hazards, explain your reasoning, \
-and estimate overall confidence.
-If confidence is low, generate a clarifying question \
-for the human operator.
-Return response as JSON.
-
-
-
-"""
+Identify the actual hazard condition, explain why it is dangerous, and estimate \
+your confidence. If only equipment is detected with no visible hazard condition, \
+express low confidence and ask the operator a clarifying question.
+Return response as JSON."""
 
 
 class SceneReasoner:
@@ -94,6 +124,8 @@ class SceneReasoner:
         reasoner = SceneReasoner()                     # loads model once
         result, latency = reasoner.reason(detections)  # returns dict + seconds
     """
+
+    _prompt_printed = False   # class-level flag — print prompt only on first call
 
     def __init__(self):
         self.device = get_device()
@@ -117,14 +149,28 @@ class SceneReasoner:
 
         self.model_size_mb = get_model_size_mb(self.model)
         print(f"[Reasoner] Ready. Model size: {self.model_size_mb:.1f} MB")
+        print(f"  {'─'*56}")
+        print(f"  Hyperparameters:")
+        print(f"    MAX_NEW_TOKENS      : {MAX_NEW_TOKENS}")
+        print(f"    CONFIDENCE_THRESHOLD: {CONFIDENCE_THRESHOLD}  (below this → clarifying question)")
+        print(f"    do_sample           : False  (greedy decoding)")
+        print(f"    use_cache           : True   (KV-cache enabled)")
+        print(f"  System Prompt (truncated):")
+        for line in SYSTEM_PROMPT.strip().splitlines()[:6]:
+            print(f"    {line}")
+        print(f"    ...")
+        print(f"  {'─'*56}")
 
-    def reason(self, detections: list[dict]) -> tuple[dict, float]:
+    def reason(self, detections: list[dict],
+               img_w: int = 1000, img_h: int = 1000) -> tuple[dict, float]:
         """
         Generate a structured hazard assessment from Stage 1 detections.
 
         Args:
             detections: List of detection dicts from HazardDetector.detect().
                         Each dict has 'label', 'bounding_box', 'confidence'.
+            img_w, img_h: Image dimensions — used to compute spatial relationships
+                          between detected objects (e.g. "spill near barrel").
 
         Returns:
             result:    Parsed JSON dict with hazard assessment fields.
@@ -132,7 +178,7 @@ class SceneReasoner:
             latency_s: LLM inference time in seconds.
         """
         # Format detections into a readable text block for the prompt
-        objects_text = format_detections_for_prompt(detections)
+        objects_text = format_detections_for_prompt(detections, img_w, img_h)
         user_message = USER_PROMPT_TEMPLATE.format(detected_objects_list=objects_text)
 
         # Build the chat message list and apply Qwen's chat template
@@ -145,6 +191,14 @@ class SceneReasoner:
             tokenize=False,
             add_generation_prompt=True  # appends the assistant turn prefix
         )
+
+        if not SceneReasoner._prompt_printed:
+            print("\n" + "─" * 60)
+            print("[Reasoner] Prompt fed to LLM (first image only):")
+            print("─" * 60)
+            print(prompt_text)
+            print("─" * 60 + "\n")
+            SceneReasoner._prompt_printed = True
 
         # Tokenise the formatted prompt
         inputs = self.tokenizer(prompt_text, return_tensors="pt").to(self.device)

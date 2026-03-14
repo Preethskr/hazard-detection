@@ -9,9 +9,8 @@ __pycache__/
 *.pyo
 
 # Pipeline outputs (generated at runtime — keep folder, ignore contents)
-outputs/*
-!outputs/.gitkeep
-dataset_test/
+data_old/
+
 
 # Hugging Face model cache (large, re-downloadable via download_models.py)
 .cache/
