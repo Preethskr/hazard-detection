@@ -1,0 +1,32 @@
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Pipeline outputs (generated at runtime — keep folder, ignore contents)
+outputs/*
+!outputs/.gitkeep
+dataset_test/
+
+# Hugging Face model cache (large, re-downloadable via download_models.py)
+.cache/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Task PDF
+AI Task.pdf
+
+# Logs
+*.log

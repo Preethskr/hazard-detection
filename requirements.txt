@@ -1,0 +1,23 @@
+# Core deep learning framework
+# Install PyTorch separately per your platform: https://pytorch.org/get-started/locally/
+# Example (CPU / MPS on macOS):  pip install torch torchvision
+# Example (CUDA 12.x):           pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+torch>=2.1.0
+torchvision>=0.16.0
+
+# Hugging Face ecosystem
+# transformers>=4.38 is required for Grounding DINO support
+# transformers>=4.46 is required for AutoModelForVision2Seq (Kosmos-2)
+transformers>=4.46.0
+
+# accelerate enables device_map="auto" for efficient multi-device model loading
+accelerate>=0.26.0
+
+# Image handling
+Pillow>=9.0.0
+
+# Numerical utilities (used internally by transformers / torch)
+numpy>=1.24.0
+
+# Visualisation (visualize.py)
+matplotlib>=3.7.0
