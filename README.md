@@ -1,5 +1,7 @@
 # Hazardous Scene Analysis Pipeline
 
+**Requires Python 3.9+ — 8 GB RAM minimum, 16 GB recommended**
+
 A two-stage AI pipeline that processes images of hazardous industrial scenes and returns structured JSON output to support a remote human operator controlling a robot.
 
 **Stage 1 — Object Detection:** Detects hazard-relevant objects and returns bounding boxes, labels, and confidence scores.
@@ -9,15 +11,36 @@ A two-stage AI pipeline that processes images of hazardous industrial scenes and
 
 ## Quick Start
 
+**macOS / Linux**
 ```bash
+# 1. Clone the repository
+git clone <repo-url>
+"cd into the project repo"
 
+# 2. Create virtual environment
+python3 -m venv venv && source venv/bin/activate
+
+# 2. Install PyTorch — pick one
+pip install torch torchvision                             # macOS (MPS) / CPU
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Run on the test dataset
+python main.py --dataset dataset_test --visualize --no_show
+```
+
+**Windows** (PowerShell)
+```powershell
 # 1. Create virtual environment
-python3 -m venv venv && source venv/bin/activate   # macOS / Linux
-python -m venv venv && venv\Scripts\activate      # Windows
+python -m venv venv
+venv\Scripts\activate
+chcp 65001
 
-# 2. Install PyTorch — match your hardware
-pip install torch torchvision                                              # macOS / CPU
-# pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121  # CUDA
+# 2. Install PyTorch — get the exact command for your CUDA version at:
+#    https://pytorch.org/get-started/locally/
+#    Example (CUDA 12.1):
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
 
 # 3. Install dependencies
 pip install -r requirements.txt
@@ -27,6 +50,7 @@ python main.py --dataset dataset_test --visualize --no_show
 ```
 
 > Models download automatically on first run (~3 GB, one-time). Results save to `outputs/`.
+
 
 ---
 

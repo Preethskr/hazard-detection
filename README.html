@@ -1,0 +1,199 @@
+<h1 id="hazardous-scene-analysis-pipeline">Hazardous Scene Analysis
+Pipeline</h1>
+<p><strong>Requires Python 3.9+ — 8 GB RAM minimum, 16 GB
+recommended</strong></p>
+<p>A two-stage AI pipeline that processes images of hazardous industrial
+scenes and returns structured JSON output to support a remote human
+operator controlling a robot.</p>
+<p><strong>Stage 1 — Object Detection:</strong> Detects hazard-relevant
+objects and returns bounding boxes, labels, and confidence scores.
+<strong>Stage 2 — LLM Reasoning:</strong> Interprets the detections and
+produces a hazard assessment, explanation, confidence score, and (when
+uncertain) a clarifying question for the operator.</p>
+<hr />
+<h2 id="quick-start">Quick Start</h2>
+<p><strong>macOS / Linux</strong></p>
+<div class="sourceCode" id="cb1"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Create virtual environment</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> venv venv <span class="kw">&amp;&amp;</span> <span class="bu">source</span> venv/bin/activate</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Install PyTorch — pick one</span></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install torch torchvision                             <span class="co"># macOS (MPS) / CPU</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Install dependencies</span></span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">-r</span> requirements.txt</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Run on the test dataset</span></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> main.py <span class="at">--dataset</span> dataset_test <span class="at">--visualize</span> <span class="at">--no_show</span></span></code></pre></div>
+<p><strong>Windows</strong> (PowerShell)</p>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Create virtual environment</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>python <span class="op">-</span>m venv venv</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>venv\Scripts\activate</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>chcp 65001</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Install PyTorch — get the exact command for your CUDA version at:</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="co">#    https://pytorch.org/get-started/locally/</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="co">#    Example (CUDA 12.1):</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>pip install torch torchvision <span class="op">--</span>index<span class="op">-</span>url https<span class="op">://</span>download<span class="op">.</span><span class="fu">pytorch</span><span class="op">.</span><span class="fu">org</span><span class="op">/</span>whl<span class="op">/</span>cu121</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co"># 3. Install dependencies</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>pip install <span class="op">-</span>r requirements<span class="op">.</span><span class="fu">txt</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="co"># 4. Run on the test dataset</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>python main<span class="op">.</span><span class="fu">py</span> <span class="op">--</span>dataset dataset_test <span class="op">--</span>visualize <span class="op">--</span>no_show</span></code></pre></div>
+<blockquote>
+<p>Models download automatically on first run (~3 GB, one-time). Results
+save to <code>outputs/</code>.</p>
+</blockquote>
+<hr />
+<details>
+<summary>
+<strong>Example Output</strong>
+</summary>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode json"><code class="sourceCode json"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">{</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;image&quot;</span><span class="fu">:</span> <span class="st">&quot;1.png&quot;</span><span class="fu">,</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;hazards_detected&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="st">&quot;chemical spill&quot;</span><span class="ot">,</span> <span class="st">&quot;smoke&quot;</span><span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;objects_present&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="st">&quot;barrel&quot;</span><span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;spatial_relationships&quot;</span><span class="fu">:</span> <span class="ot">[</span><span class="st">&quot;chemical spill is near (below) barrel&quot;</span><span class="ot">]</span><span class="fu">,</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;possible_hazard&quot;</span><span class="fu">:</span> <span class="st">&quot;chemical spill&quot;</span><span class="fu">,</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;explanation&quot;</span><span class="fu">:</span> <span class="st">&quot;A liquid spill is visible near a barrel, suggesting an active or recent leak with no visible containment.&quot;</span><span class="fu">,</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;detection_confidence&quot;</span><span class="fu">:</span> <span class="fl">0.85</span><span class="fu">,</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;reasoning_confidence&quot;</span><span class="fu">:</span> <span class="fl">0.72</span><span class="fu">,</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;confidence&quot;</span><span class="fu">:</span> <span class="fl">0.79</span><span class="fu">,</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>  <span class="dt">&quot;clarifying_question&quot;</span><span class="fu">:</span> <span class="st">&quot;Is the barrel damaged or showing signs of leaking?&quot;</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="fu">}</span></span></code></pre></div>
+</details>
+<details>
+<summary>
+<strong>Usage</strong>
+</summary>
+<h3 id="single-image">Single image</h3>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> main.py <span class="at">--image</span> dataset_test/1.png</span></code></pre></div>
+<h3 id="batch-all-images-in-a-directory">Batch — all images in a
+directory</h3>
+<div class="sourceCode" id="cb5"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> main.py <span class="at">--dataset</span> dataset_test</span></code></pre></div>
+<h3 id="with-visualisation">With visualisation</h3>
+<div class="sourceCode" id="cb6"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Save annotated PNGs silently</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> main.py <span class="at">--dataset</span> dataset_test <span class="at">--visualize</span> <span class="at">--no_show</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Show window after each image</span></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> main.py <span class="at">--dataset</span> dataset_test <span class="at">--visualize</span></span></code></pre></div>
+<h3 id="create-ground-truth-annotations">Create ground truth
+annotations</h3>
+<div class="sourceCode" id="cb7"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> create_groundtruth.py           <span class="co"># annotate new images</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> create_groundtruth.py <span class="at">--edit</span>    <span class="co"># re-annotate / edit existing entries</span></span></code></pre></div>
+<h3 id="evaluate-against-ground-truth">Evaluate against ground
+truth</h3>
+<div class="sourceCode" id="cb8"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> evaluate.py</span></code></pre></div>
+<h3 id="switch-detector">Switch detector</h3>
+<div class="sourceCode" id="cb9"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># OWLv2 Base (default)</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> main.py <span class="at">--dataset</span> dataset_test <span class="at">--detector</span> owlv2</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Grounding DINO Base</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="ex">python</span> main.py <span class="at">--dataset</span> dataset_test <span class="at">--detector</span> gdino</span></code></pre></div>
+</details>
+<hr />
+<h2 id="project-structure">Project Structure</h2>
+<pre><code>├── main.py              # Pipeline entry point
+├── detector.py          # Stage 1: Grounding DINO Base
+├── detector_owlv2.py    # Stage 1 (alt): OWLv2 Base
+├── reasoner.py          # Stage 2: Qwen2.5-1.5B-Instruct
+├── utils.py             # Shared utilities
+├── visualize.py         # Bounding box + reasoning panel visualisation
+├── evaluate.py          # Score pipeline outputs against ground truth
+├── create_groundtruth.py # Interactive ground truth annotator
+├── requirements.txt     # Python dependencies
+├── dataset_test/        # Test images + groundtruth.json
+└── outputs/             # JSON results and visualisation PNGs</code></pre>
+<hr />
+<h2 id="configuration">Configuration</h2>
+<p>All tuning parameters are at the top of each file — no config file
+needed.</p>
+<table>
+<colgroup>
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+<col style="width: 25%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>File</th>
+<th>Parameter</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>detector.py</code> (gdino)</td>
+<td><code>TEXT_THRESHOLD</code></td>
+<td><code>0.25</code></td>
+<td>Prompt-region alignment strictness</td>
+</tr>
+<tr class="even">
+<td><code>detector.py</code> (gdino)</td>
+<td><code>CONFIDENCE_THRESHOLD</code></td>
+<td><code>0.25</code></td>
+<td>Minimum detection score</td>
+</tr>
+<tr class="odd">
+<td><code>detector.py</code> (gdino)</td>
+<td><code>NMS_IOU_THRESHOLD</code></td>
+<td><code>0.8</code></td>
+<td>Duplicate box suppression</td>
+</tr>
+<tr class="even">
+<td><code>detector_owlv2.py</code> (default)</td>
+<td><code>CONFIDENCE_THRESHOLD</code></td>
+<td><code>0.30</code></td>
+<td>Minimum detection score</td>
+</tr>
+<tr class="odd">
+<td><code>reasoner.py</code></td>
+<td><code>MAX_NEW_TOKENS</code></td>
+<td><code>256</code></td>
+<td>Cap on LLM output length</td>
+</tr>
+<tr class="even">
+<td><code>reasoner.py</code></td>
+<td><code>CONFIDENCE_THRESHOLD</code></td>
+<td><code>0.6</code></td>
+<td>Below this threshold → clarifying question added</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="device-support">Device Support</h2>
+<p>The pipeline automatically selects the best available device — no
+configuration needed.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Hardware</th>
+<th>Device</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Apple Silicon (M1/M2/M3)</td>
+<td>MPS</td>
+</tr>
+<tr class="even">
+<td>NVIDIA GPU</td>
+<td>CUDA</td>
+</tr>
+<tr class="odd">
+<td>CPU fallback</td>
+<td>CPU</td>
+</tr>
+</tbody>
+</table>
