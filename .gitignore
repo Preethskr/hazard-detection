@@ -30,3 +30,7 @@ AI Task.pdf
 
 # Logs
 *.log
+
+# Pipeline outputs
+outputs/
+README.html
