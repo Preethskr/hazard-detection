@@ -247,18 +247,6 @@ def visualize_result(result: dict, image_path: str, output_dir: str = "outputs",
             label_colour="#FFD700", body_colour="#FFF0A0", pad_below=0.01
         )
 
-    # Latency footer
-    ax_text.plot([0.02, 0.98], [0.07, 0.07],
-                 color="#555577", linewidth=0.8, transform=ax_text.transAxes)
-    ax_text.text(
-        0.04, 0.055,
-        f"Stage 1: {result.get('stage1_latency_s','?')}s  |  "
-        f"Stage 2: {result.get('stage2_latency_s','?')}s  |  "
-        f"Detector: {result.get('detector_size_mb','?')} MB  |  "
-        f"Reasoner: {result.get('reasoner_size_mb','?')} MB",
-        transform=ax_text.transAxes, color="#666688",
-        fontsize=7, verticalalignment="top"
-    )
 
     # ------------------------------------------------------------------
     # Save and optionally display

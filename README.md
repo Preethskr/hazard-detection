@@ -10,31 +10,28 @@ A two-stage AI pipeline that processes images of hazardous industrial scenes and
 ## Quick Start
 
 ```bash
-# 1. Clone and enter the repo
-git clone <repo-url> && cd HCI
 
-# 2. Create virtual environment
+# 1. Create virtual environment
 python3 -m venv venv && source venv/bin/activate   # macOS / Linux
-# python -m venv venv && venv\Scripts\activate      # Windows
+python -m venv venv && venv\Scripts\activate      # Windows
 
-# 3. Install PyTorch — match your hardware
+# 2. Install PyTorch — match your hardware
 pip install torch torchvision                                              # macOS / CPU
 # pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121  # CUDA
 
-# 4. Install dependencies
+# 3. Install dependencies
 pip install -r requirements.txt
 
-# 5. Run on the test dataset
+# 4. Run on the test dataset
 python main.py --dataset dataset_test --visualize --no_show
 ```
 
-> **First run:** Models are downloaded automatically from Hugging Face (~3 GB total, one-time). Subsequent runs load from cache.
-
-Results saved to `outputs/`. Annotated images saved as `outputs/*_viz.png`.
+> Models download automatically on first run (~3 GB, one-time). Results save to `outputs/`.
 
 ---
 
-## Example Output
+<details>
+<summary><strong>Example Output</strong></summary>
 
 ```json
 {
@@ -51,9 +48,10 @@ Results saved to `outputs/`. Annotated images saved as `outputs/*_viz.png`.
 }
 ```
 
----
+</details>
 
-## Usage
+<details>
+<summary><strong>Usage</strong></summary>
 
 ### Single image
 ```bash
@@ -74,14 +72,27 @@ python main.py --dataset dataset_test --visualize --no_show
 python main.py --dataset dataset_test --visualize
 ```
 
+### Create ground truth annotations
+```bash
+python create_groundtruth.py           # annotate new images
+python create_groundtruth.py --edit    # re-annotate / edit existing entries
+```
+
+### Evaluate against ground truth
+```bash
+python evaluate.py
+```
+
 ### Switch detector
 ```bash
-# Grounding DINO Base (default)
-python main.py --dataset dataset_test --detector gdino
-
-# OWLv2 Base
+# OWLv2 Base (default)
 python main.py --dataset dataset_test --detector owlv2
+
+# Grounding DINO Base
+python main.py --dataset dataset_test --detector gdino
 ```
+
+</details>
 
 ---
 
@@ -94,8 +105,10 @@ python main.py --dataset dataset_test --detector owlv2
 ├── reasoner.py          # Stage 2: Qwen2.5-1.5B-Instruct
 ├── utils.py             # Shared utilities
 ├── visualize.py         # Bounding box + reasoning panel visualisation
+├── evaluate.py          # Score pipeline outputs against ground truth
+├── create_groundtruth.py # Interactive ground truth annotator
 ├── requirements.txt     # Python dependencies
-├── dataset_test/        # Test images
+├── dataset_test/        # Test images + groundtruth.json
 └── outputs/             # JSON results and visualisation PNGs
 ```
 
@@ -107,11 +120,12 @@ All tuning parameters are at the top of each file — no config file needed.
 
 | File | Parameter | Default | Effect |
 |---|---|---|---|
-| `detector.py` | `TEXT_THRESHOLD` | `0.25` | Prompt-region alignment strictness |
-| `detector.py` | `CONFIDENCE_THRESHOLD` | `0.25` | Minimum detection score |
-| `detector.py` | `NMS_IOU_THRESHOLD` | `0.8` | Duplicate box suppression |
+| `detector.py` (gdino) | `TEXT_THRESHOLD` | `0.25` | Prompt-region alignment strictness |
+| `detector.py` (gdino) | `CONFIDENCE_THRESHOLD` | `0.25` | Minimum detection score |
+| `detector.py` (gdino) | `NMS_IOU_THRESHOLD` | `0.8` | Duplicate box suppression |
+| `detector_owlv2.py` (default) | `CONFIDENCE_THRESHOLD` | `0.30` | Minimum detection score |
 | `reasoner.py` | `MAX_NEW_TOKENS` | `256` | Cap on LLM output length |
-| `reasoner.py` | `CONFIDENCE_THRESHOLD` | `0.6` | Threshold to trigger clarifying question |
+| `reasoner.py` | `CONFIDENCE_THRESHOLD` | `0.6` | Below this threshold → clarifying question added |
 
 ---
 

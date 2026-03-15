@@ -44,7 +44,7 @@ Final JSON output per image (single-model VLM):
   }
 
 Usage:
-  # Run on a single image (default detector: Grounding DINO):
+  # Run on a single image (default detector: OWLv2):
   python main.py --image dataset_test/1.png
 
   # Run on all images in a directory:
@@ -225,11 +225,11 @@ def main():
         help="Path to a directory of images to process in batch."
     )
     parser.add_argument(
-        "--detector", type=str, default="gdino",
+        "--detector", type=str, default="owlv2",
         choices=["gdino", "owlv2"],
         help=(
-            "'gdino' = Grounding DINO Base (default, prompt-based)  |  "
-            "'owlv2' = OWLv2 Base (prompt-based)"
+            "'owlv2' = OWLv2 Base (default, prompt-based)  |  "
+            "'gdino' = Grounding DINO Base (prompt-based)"
         )
     )
 

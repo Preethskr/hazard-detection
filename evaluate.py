@@ -78,8 +78,10 @@ def evaluate_image(result: dict, gt: dict) -> dict:
     """
     gt_objects    = gt.get("objects", [])
     gt_hazard     = gt.get("hazard", "")
-    detections    = result.get("objects_detected", [])
-    pred_labels   = [d["label"] for d in detections]
+    # Current output format: hazards_detected + objects_present are flat string lists
+    pred_labels   = (
+        result.get("hazards_detected", []) + result.get("objects_present", [])
+    )
     pred_hazard   = result.get("possible_hazard", "")
 
     # --- Detection metrics ---
@@ -156,7 +158,7 @@ def main():
     print(f"{'Image':<12} {'GT Objects':<30} {'Predicted':<25} {'P':>5} {'R':>5} {'F1':>5} {'Hazard':>7}")
     print(f"{'-'*72}")
 
-    for img, m in metrics_per_image.items():
+    for img, m in sorted(metrics_per_image.items(), key=lambda x: Path(x[0]).stem.zfill(10)):
         gt_str   = ", ".join(m["gt_objects"])[:28]
         pred_str = ", ".join(m["predicted_labels"])[:23]
         hazard_ok = "✓" if m["hazard_match"] else "✗"

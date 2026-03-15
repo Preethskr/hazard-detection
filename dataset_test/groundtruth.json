@@ -1,0 +1,153 @@
+{
+  "1.png": {
+    "objects": [
+      "barrel",
+      "chemical spill",
+      "chemical stain",
+      "pool"
+    ],
+    "hazard": "chemical spill"
+  },
+  "10.jpg": {
+    "objects": [
+      "smoke"
+    ],
+    "hazard": "smoke"
+  },
+  "11.jpg": {
+    "objects": [
+      "fire",
+      "smoke"
+    ],
+    "hazard": "fire"
+  },
+  "12.jpg": {
+    "objects": [
+      "fire",
+      "smoke"
+    ],
+    "hazard": "fire"
+  },
+  "13.jpg": {
+    "objects": [
+      "fire",
+      "smoke"
+    ],
+    "hazard": "fire"
+  },
+  "14.jpg": {
+    "objects": [
+      "fire",
+      "smoke"
+    ],
+    "hazard": "smoke"
+  },
+  "15.jpg": {
+    "objects": [
+      "smoke",
+      "fog"
+    ],
+    "hazard": "smoke"
+  },
+  "16.webp": {
+    "objects": [""],
+    "hazard": ""
+  },
+  "17.webp": {
+    "objects": [""],
+    "hazard": ""
+  },
+  "18.webp": {
+    "objects": [
+      ""
+    ],
+    "hazard": ""
+  },
+  "19.webp": {
+    "objects": [
+      ""
+    ],
+    "hazard": ""
+  },
+  "2.png": {
+    "objects": [
+      "barrel",
+      "chemical stain",
+      "spill",
+      "pool",
+      "puddle"
+    ],
+    "hazard": "chemical stain"
+  },
+  "20.jpeg": {
+    "objects": [
+      ""
+    ],
+    "hazard": ""
+  },
+  "21.jpg": {
+    "objects": [
+      ""
+    ],
+    "hazard": ""
+  },
+  "22.jpeg": {
+    "objects": [
+      ""
+    ],
+    "hazard": ""
+  },
+  "23.jpg": {
+    "objects": [
+      ""
+    ],
+    "hazard": ""
+  },
+  "3.png": {
+    "objects": [
+      "barrel",
+      "chemical spill",
+      "pool",
+      "puddle"
+    ],
+    "hazard": "chemical spill"
+  },
+  "4.png": {
+    "objects": [
+      "barrel",
+      "spill",
+      "puddle",
+      "pool"
+    ],
+    "hazard": "chemical spill"
+  },
+  "5.png": {
+    "objects": [
+      "barrel",
+      "spill",
+      "pour",
+      "puddle",
+      "pool"
+    ],
+    "hazard": "chemical spill"
+  },
+  "6.jpg": {
+    "objects": [
+      "pipe",
+      "smoke"
+    ],
+    "hazard": "smoke"
+  },
+  "7.jpg": {
+    "objects": [
+      "smoke"
+    ],
+    "hazard": "smoke"
+  },
+  "9.jpg": {
+    "objects": [
+      "smoke"
+    ],
+    "hazard": "smoke"
+  }
+}
